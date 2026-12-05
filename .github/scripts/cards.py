@@ -40,8 +40,6 @@ def collect(login):
           pullRequests{totalCount}
           issues{totalCount}
           publicRepos: repositories(ownerAffiliations:OWNER, privacy:PUBLIC){totalCount}
-          repositoriesContributedTo(includeUserRepositories:false,
-            contributionTypes:[COMMIT,PULL_REQUEST,ISSUE,REPOSITORY]){totalCount}
         }}""",
         login=login,
     )["user"]
@@ -62,10 +60,13 @@ def collect(login):
             stars += repo["stargazerCount"]
             if repo["isFork"]:
                 continue
+            # Each repo counts once, split among its languages by size, so one
+            # huge repo can't drown out everything else.
+            repo_total = sum(e["size"] for e in repo["languages"]["edges"])
             for e in repo["languages"]["edges"]:
                 name = e["node"]["name"]
-                size, color = langs.get(name, (0, None))
-                langs[name] = (size + e["size"], e["node"]["color"] or "#8b949e")
+                share, color = langs.get(name, (0, None))
+                langs[name] = (share + e["size"] / repo_total, e["node"]["color"] or "#8b949e")
         if not page["pageInfo"]["hasNextPage"]:
             break
         cursor = page["pageInfo"]["endCursor"]
@@ -96,7 +97,6 @@ def collect(login):
         "prs": base["pullRequests"]["totalCount"],
         "issues": base["issues"]["totalCount"],
         "public_repos": base["publicRepos"]["totalCount"],
-        "contributed_to": base["repositoriesContributedTo"]["totalCount"],
         "followers": base["followers"]["totalCount"],
         "languages": langs,
         "days": days,
@@ -164,7 +164,7 @@ def stats_card(d, t):
         ("Pull requests", d["prs"]),
         ("Issues", d["issues"]),
         ("Public repos", d["public_repos"]),
-        ("Contributed to", d["contributed_to"]),
+        ("Followers", d["followers"]),
     ]
     body = title(t, "GitHub Stats")
     for i, (label, value) in enumerate(rows):
